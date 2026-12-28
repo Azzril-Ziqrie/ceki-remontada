@@ -2,7 +2,14 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Score Ceki" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#f2f2f7" />
   <title>Papan Score Ceki</title>
   <style>
@@ -207,6 +214,29 @@
     .online{ display:flex; gap:12px; align-items:flex-start; margin-top:14px; padding:14px 16px; border-radius:var(--radius); background:var(--card); cursor:pointer; }
     .online input{ width:22px; height:22px; margin-top:1px; accent-color:var(--blue); flex:none; }
     .online small{ color:var(--muted); font-size:13px; line-height:1.4; }
+    .links{ display:flex; justify-content:space-between; margin-top:8px; }
+    .links .del{ margin:0; }
+    .links .del.blue{ color:var(--blue); }
+    .sheet{ width:min(460px,100%); max-height:86vh; display:flex; flex-direction:column; border-radius:28px; background:#fff; box-shadow:0 30px 100px rgba(0,0,0,.35); animation:modalin .45s cubic-bezier(.2,1.4,.4,1); overflow:hidden; }
+    .sheet header{ position:static; margin:0; padding:18px 20px 12px; background:none; -webkit-backdrop-filter:none; backdrop-filter:none; align-items:center; border-bottom:.5px solid var(--sep); }
+    .sheet h3{ margin:0; font-size:20px; font-weight:700; letter-spacing:-.02em; }
+    .sheet .body{ padding:14px 20px 20px; overflow:auto; -webkit-overflow-scrolling:touch; }
+    .xbtn{ border:0; background:var(--fill); color:var(--muted); width:30px; height:30px; border-radius:50%; font-size:18px; line-height:1; cursor:pointer; }
+    .logrow{ display:flex; gap:12px; align-items:center; padding:11px 0; border-bottom:.5px solid var(--sep); }
+    .logrow:last-child{ border-bottom:0; }
+    .logrow .t{ width:44px; flex:none; color:var(--muted); font-size:12px; font-weight:600; font-variant-numeric:tabular-nums; }
+    .logrow .m{ flex:1; min-width:0; }
+    .logrow .m b{ font-weight:700; }
+    .logrow .m small{ display:block; color:var(--muted); font-size:13px; margin-top:2px; }
+    .logrow .d{ font-weight:700; font-size:17px; font-variant-numeric:tabular-nums; }
+    .logrow .d.p{ color:#1f9d45; } .logrow .d.m{ color:var(--red); } .logrow .d.e{ color:var(--blue); }
+    .logrow .hit{ color:var(--red); font-weight:600; }
+    .field{ display:block; margin-bottom:14px; }
+    .field span{ display:block; font-size:13px; color:var(--muted); font-weight:600; margin:0 0 6px 2px; }
+    .stats{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0 0 18px; text-align:left; }
+    .stat{ background:var(--fill2); border-radius:14px; padding:11px 12px; }
+    .stat small{ display:block; color:var(--muted); font-size:12px; font-weight:600; }
+    .stat b{ display:block; margin-top:3px; font-size:16px; font-weight:700; letter-spacing:-.02em; word-break:break-word; }
     [hidden]{ display:none !important; }
   </style>
 </head>
@@ -286,6 +316,7 @@
       <div class="bar">
         <span class="chip">Target <b id="targetText">500</b></span>
         <span class="grow"></span>
+        <button class="btn sm" id="logBtn" type="button">Riwayat</button>
         <button class="btn sm" id="undoBtn" type="button">Undo</button>
         <button class="btn sm danger" id="newBtn" type="button">Game Baru</button>
       </div>
@@ -311,11 +342,31 @@
       <h3>PEMENANG CEKI</h3>
       <div class="wname" id="winnerName">—</div>
       <p class="wscore" id="winnerScore"></p>
+      <div class="stats" id="stats"></div>
       <div class="row">
         <button class="btn" id="overlayUndo" type="button">Batalkan skor terakhir</button>
         <button class="btn primary" id="overlayNew" type="button">Game Baru</button>
       </div>
       <button class="del" id="overlayClose" type="button" style="display:block;margin:14px auto 0">Tutup dan lihat papan</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="logSheet" role="dialog" aria-modal="true" aria-label="Riwayat ronde">
+    <div class="sheet">
+      <header><h3>Riwayat ronde</h3><button class="xbtn" type="button" data-close="logSheet" aria-label="Tutup">&times;</button></header>
+      <div class="body" id="logBody"></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="editSheet" role="dialog" aria-modal="true" aria-label="Edit pemain">
+    <div class="sheet">
+      <header><h3>Edit pemain</h3><button class="xbtn" type="button" data-close="editSheet" aria-label="Tutup">&times;</button></header>
+      <form class="body" id="editForm" autocomplete="off">
+        <label class="field"><span>Nama</span><input class="input" id="editName" maxlength="24" required /></label>
+        <label class="field"><span>Skor saat ini</span><input class="input" id="editScore" inputmode="numeric" placeholder="contoh: 120" required /></label>
+        <p class="hint" style="margin-top:-4px">Mengubah skor secara manual tidak memicu aturan Remontada.</p>
+        <div class="row"><button class="btn" type="button" data-close="editSheet" style="flex:1">Batal</button><button class="btn primary" type="submit" style="flex:1">Simpan</button></div>
+      </form>
     </div>
   </div>
 
@@ -343,7 +394,7 @@
 
     // ===== State =====
     // phase: 'setup' | 'game' | 'over'
-    const freshState = (target = 500) => ({ phase:'setup', target, players:[], history:[], winnerId:null, event:null });
+    const freshState = (target = 500) => ({ phase:'setup', target, players:[], history:[], winnerId:null, event:null, log:[], startedAt:null });
     let S = freshState();
     let setupNames = [];
     const drafts = {};                      // isi input per pemain (lokal, tidak disinkronkan)
@@ -463,7 +514,9 @@
         players: toArr(v.players).map(p => ({ id:String(p.id), name:String(p.name || '?').slice(0,24), score:Number(p.score) || 0 })),
         history: toArr(v.history).map(String),
         winnerId: v.winnerId || null,
-        event: v.event || null
+        event: v.event || null,
+        log: toArr(v.log),
+        startedAt: Number(v.startedAt) || null
       };
     }
     const toRemote = () => JSON.parse(JSON.stringify(Object.assign({}, S, { updatedAt: Date.now() })));
@@ -529,9 +582,13 @@
       }
     }
 
+    function pushLog(entry){
+      S.log.push(Object.assign({ id:uid(), ts:Date.now() }, entry));
+      if(S.log.length > 300) S.log.splice(0, S.log.length - 300);
+    }
     function setEvent(e){ S.event = Object.assign({ id: uid(), ts: Date.now() }, e); }
     function snapshot(){
-      S.history.push(JSON.stringify({ players:S.players, phase:S.phase, winnerId:S.winnerId }));
+      S.history.push(JSON.stringify({ players:S.players, phase:S.phase, winnerId:S.winnerId, log:S.log }));
       if(S.history.length > 40) S.history.shift();
     }
 
@@ -547,7 +604,7 @@
     // ===== Aksi =====
     async function startGame(){
       if(setupNames.length < 2) return;
-      const base = { phase:'game', target:S.target, players:setupNames.map(n => ({ id:uid(), name:n, score:0 })), history:[], winnerId:null, event:null };
+      const base = { phase:'game', target:S.target, players:setupNames.map(n => ({ id:uid(), name:n, score:0 })), history:[], winnerId:null, event:null, log:[], startedAt:Date.now() };
       if(ONLINE_READY && $('onlineChk').checked){
         $('startBtn').disabled = true;
         try{
@@ -608,6 +665,7 @@
         const won = top.score >= S.target ? top : null;
         const leadAfter = top.score > 0 ? top.id : null;
         const names = victims.map(v => v.name).join(', ');
+        pushLog({ kind:'score', pid:id, name:p.name, n, total:p.score, hits:victims.map(v => ({ id:v.id, name:v.name })) });
         const common = { pid:id, n, victims:victims.map(v => v.id) };
         const boomText = victims.length ? `${p.name} menyalip ${names} jadi 0 poin!` : '';
 
@@ -629,12 +687,24 @@
       });
     }
 
+    function editPlayer(id, name, score){
+      mutate(() => {
+        const p = S.players.find(x => x.id === id);
+        if(!p || S.phase !== 'game') return false;
+        snapshot();
+        const diff = score - p.score, oldName = p.name;
+        p.name = name; p.score = score;
+        pushLog({ kind:'edit', pid:id, name, n:diff, total:score, note: oldName !== name ? `nama dari ${oldName}` : '' });
+        setEvent({ kind:'tap', title:'Pemain diperbarui', hint:`${name}: ${score} poin` });
+      });
+    }
+
     function undo(){
       if(!S.history.length){ toast('Tidak ada yang bisa dibatalkan'); return; }
       mutate(() => {
         if(!S.history.length) return false;
         const prev = JSON.parse(S.history.pop());
-        S.players = prev.players; S.phase = prev.phase; S.winnerId = prev.winnerId;
+        S.players = prev.players; S.phase = prev.phase; S.winnerId = prev.winnerId; S.log = prev.log || [];
         setEvent({ kind:'tap', title:'Dibatalkan', hint:'Skor kembali ke kondisi sebelumnya.' });
       });
     }
@@ -644,7 +714,7 @@
         if(ask && !confirm('Mulai ulang? Semua skor kembali ke 0 (pemain tetap).')) return;
         mutate(() => {
           S.players.forEach(p => { p.score = 0; });
-          S.phase = 'game'; S.winnerId = null; S.history = [];
+          S.phase = 'game'; S.winnerId = null; S.history = []; S.log = []; S.startedAt = Date.now();
           setEvent({ kind:'tap', title:'Ronde baru!', hint:'Semua skor direset ke 0.' });
         });
         return;
@@ -746,7 +816,7 @@
             <button class="q" ${dis} type="button" data-act="clear" data-id="${esc(p.id)}" aria-label="Kosongkan">×</button>
             <span class="preview" data-pv="${esc(p.id)}"></span>
           </div>
-          ${over ? '' : `<div style="display:flex;margin-top:6px"><button class="del" type="button" data-act="remove" data-id="${esc(p.id)}">Hapus pemain</button></div>`}
+          ${over ? '' : `<div class="links"><button class="del blue" type="button" data-act="edit" data-id="${esc(p.id)}">Edit</button><button class="del" type="button" data-act="remove" data-id="${esc(p.id)}">Hapus pemain</button></div>`}
         </article>`;
       }).join('');
 
@@ -785,6 +855,57 @@
       const n = parseScore(raw);
       if(n === null){ el.textContent = 'tidak valid'; el.className = 'preview bad'; }
       else{ el.textContent = `= ${n > 0 ? '+' : ''}${n}`; el.className = 'preview ok'; }
+    }
+
+    // ===== Sheet: riwayat & edit =====
+    const openSheet = id => $(id).classList.add('show');
+    const closeSheet = id => $(id).classList.remove('show');
+    const fmtTime = ts => new Date(ts).toLocaleTimeString('id-ID', { hour:'2-digit', minute:'2-digit' });
+
+    function openLog(){
+      const rows = [...S.log].reverse().map(e => {
+        const hits = toArr(e.hits);
+        const sign = e.n > 0 ? '+' : '';
+        const cls = e.kind === 'edit' ? 'e' : e.n < 0 ? 'm' : 'p';
+        const label = e.kind === 'edit' ? `${esc(e.name)} <small>diedit manual${e.note ? ', ' + esc(e.note) : ''}</small>`
+          : `<b>${esc(e.name)}</b> <small>total ${e.total}${hits.length ? ` &middot; <span class="hit">Remontada: ${hits.map(h => esc(h.name)).join(', ')} jadi 0</span>` : ''}</small>`;
+        return `<div class="logrow"><div class="t">${fmtTime(e.ts)}</div><div class="m">${label}</div><div class="d ${cls}">${sign}${e.n}</div></div>`;
+      });
+      $('logBody').innerHTML = rows.length ? rows.join('') : '<p class="empty" style="text-align:center;padding:20px 0">Belum ada skor yang dicatat.</p>';
+      openSheet('logSheet');
+    }
+
+    let editingId = null;
+    function openEdit(id){
+      const p = S.players.find(x => x.id === id); if(!p) return;
+      editingId = id; $('editName').value = p.name; $('editScore').value = p.score;
+      openSheet('editSheet'); setTimeout(() => $('editName').focus(), 60);
+    }
+
+    function fmtDur(ms){
+      const m = Math.max(1, Math.round(ms / 60000));
+      return m < 60 ? `${m} menit` : `${Math.floor(m / 60)} jam ${m % 60} menit`;
+    }
+    function renderStats(){
+      const scores = S.log.filter(e => e.kind === 'score');
+      const hitBy = {}, killBy = {};
+      scores.forEach(e => toArr(e.hits).forEach(h => {
+        hitBy[h.name] = (hitBy[h.name] || 0) + 1;
+        killBy[e.name] = (killBy[e.name] || 0) + 1;
+      }));
+      const top = o => Object.entries(o).sort((a,b) => b[1] - a[1])[0];
+      const big = scores.reduce((m, e) => (!m || e.n > m.n) ? e : m, null);
+      const h = top(hitBy), k = top(killBy);
+      const end = S.log.length ? S.log[S.log.length - 1].ts : Date.now();
+      const tiles = [
+        ['Total input skor', String(scores.length)],
+        ['Durasi main', S.startedAt ? fmtDur(end - S.startedAt) : '-'],
+        ['Skor terbesar sekali input', big && big.n > 0 ? `+${big.n} (${esc(big.name)})` : '-'],
+        ['Total Remontada', String(Object.values(hitBy).reduce((a,b) => a + b, 0))],
+        ['Paling sering kena Remontada', h ? `${esc(h[0])} (${h[1]}x)` : 'Tidak ada'],
+        ['Penyalip terbanyak', k ? `${esc(k[0])} (${k[1]}x)` : 'Tidak ada']
+      ];
+      $('stats').innerHTML = tiles.map(([l, v]) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`).join('');
     }
 
     // ===== Efek dari event (dimainkan di semua perangkat yang ada di room) =====
@@ -826,6 +947,7 @@
     function showWinner(w, silent = false){
       $('winnerName').textContent = w.name;
       $('winnerScore').textContent = `${w.score} poin · target ${S.target}`;
+      renderStats();
       $('overlay').classList.add('show');
       startConfetti();
       if(!silent){ sfx.win(); buzz([100,50,100,50,300]); }
@@ -891,6 +1013,20 @@
     $('newBtn').addEventListener('click', () => newGame(true));
     $('shareBtn').addEventListener('click', shareRoom);
     $('leaveBtn').addEventListener('click', () => { if(confirm('Keluar dari room? Game tetap jalan untuk pemain lain.')) leaveRoom(); });
+    $('logBtn').addEventListener('click', openLog);
+    document.addEventListener('click', e => {
+      const c = e.target.closest('[data-close]'); if(c){ closeSheet(c.dataset.close); return; }
+      if(e.target.classList && e.target.classList.contains('overlay') && ['logSheet','editSheet'].includes(e.target.id)) closeSheet(e.target.id);
+    });
+    $('editForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const name = $('editName').value.trim().slice(0, 24), raw = $('editScore').value.trim();
+      if(!name) return;
+      if(!/^-?\d+$/.test(raw)){ toast('Skor tidak valid', 'Isi dengan angka bulat, contoh: 120.', true); return; }
+      const dup = S.players.some(p => p.id !== editingId && p.name.toLowerCase() === name.toLowerCase());
+      if(dup){ toast('Nama sudah dipakai', 'Pakai nama yang berbeda.', true); return; }
+      closeSheet('editSheet'); editPlayer(editingId, name, clamp(Number(raw)));
+    });
     $('overlayUndo').addEventListener('click', undo);
     $('overlayNew').addEventListener('click', () => newGame(false));
     $('overlayClose').addEventListener('click', () => { $('overlay').classList.remove('show'); stopConfetti(); });
@@ -910,6 +1046,7 @@
       const set = v => { drafts[id] = v; if(input){ input.value = v; input.focus(); } updatePreview(id); };
       if(act === 'update') updateScore(id);
       else if(act === 'remove') removePlayer(id);
+      else if(act === 'edit') openEdit(id);
       else if(act === 'clear') set('');
       else if(act === 'minus') set(cur.startsWith('-') ? cur.slice(1) : cur.startsWith('+') ? '-' + cur.slice(1) : '-' + cur);
       else if(act === 'alias'){
@@ -934,6 +1071,11 @@
       b.appendChild(s); setTimeout(() => s.remove(), 600);
     });
     document.addEventListener('click', e => { if(e.target.closest('.q, .target, .tag button')) sfx.tap(); });
+
+    // ===== PWA: bisa dipasang ke layar utama & jalan offline =====
+    if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
+      addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
 
     // ===== Mulai =====
     load();
