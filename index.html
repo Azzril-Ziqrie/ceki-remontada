@@ -140,6 +140,7 @@
     .badges{ display:flex; gap:6px; margin-top:4px; flex-wrap:wrap; }
     .badge{ font-size:12px; padding:2px 9px; border-radius:999px; background:var(--fill); color:var(--muted); font-weight:600; }
     .badge.risk{ background:rgba(255,59,48,.12); color:var(--red); animation:blink 1.4s infinite; }
+    .badge.shield{ background:rgba(0,122,255,.12); color:var(--blue); }
     .badge.safe{ background:rgba(52,199,89,.14); color:#1f9d45; }
     @keyframes blink{ 50%{ opacity:.55; } }
     .score{ text-align:right; font-weight:700; font-size:36px; line-height:1; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
@@ -288,8 +289,8 @@
       <section class="panel">
         <h2>Aturan Remontada</h2>
         <ul class="rules">
-          <li>Poin <b>100 ke bawah</b> aman. Aturan belum berlaku.</li>
-          <li>Pemain dengan poin <b>di atas 100</b> yang <b>disalip</b> pemain lain, poinnya jadi <b>0</b>.</li>
+          <li>Poin <b>100 ke bawah</b> aman. Pertama kali mencapai 100 ke atas, pemain <b>kebal</b> sampai dia dapat poin lagi.</li>
+          <li>Setelah tidak kebal, pemain dengan poin <b>di atas 100</b> yang <b>disalip</b> pemain lain, poinnya jadi <b>0</b>. Setelah reset, aturan kebal berlaku lagi dari awal.</li>
           <li>Input poin: angka (<b>50</b>, <b>-30</b>) atau huruf <b>A=10 B=20 C=30 D=40 E=50</b> (contoh <b>BB</b> = 40).</li>
         </ul>
       </section>
@@ -511,7 +512,7 @@
       return {
         phase: ['game','over'].includes(v.phase) ? v.phase : 'game',
         target: Number(v.target) === 1000 ? 1000 : 500,
-        players: toArr(v.players).map(p => ({ id:String(p.id), name:String(p.name || '?').slice(0,24), score:Number(p.score) || 0 })),
+        players: toArr(v.players).map(p => ({ id:String(p.id), name:String(p.name || '?').slice(0,24), score:Number(p.score) || 0, reached:!!p.reached, shield:!!p.shield })),
         history: toArr(v.history).map(String),
         winnerId: v.winnerId || null,
         event: v.event || null,
@@ -595,10 +596,12 @@
     // ===== Aturan Remontada =====
     // Pemain yang baru dapat poin (attacker) menyalip pemain lain (tadinya di atas, sekarang di bawah).
     // Kalau poin yang disalip di atas 100, jadi 0. Poin 100 ke bawah = aman.
+    // Pertama kali pemain mencapai 100 ke atas, dia kebal (shield) sampai dia dapat poin lagi.
+    // Setelah direset ke 0, status "pertama kali" mulai dari awal.
     function findVictims(attacker, oldScore){
       if(attacker.score <= oldScore) return [];
       return S.players.filter(q =>
-        q.id !== attacker.id && q.score > oldScore && q.score < attacker.score && q.score > SAFE_LIMIT);
+        q.id !== attacker.id && !q.shield && q.score > oldScore && q.score < attacker.score && q.score > SAFE_LIMIT);
     }
 
     // ===== Aksi =====
@@ -657,9 +660,12 @@
         snapshot();
         const leadBefore = sorted(S.players)[0].score > 0 ? sorted(S.players)[0].id : null;
         const old = p.score;
+        p.shield = false;                                   // dapat poin lagi = tidak kebal lagi
         p.score += n;
+        let justShielded = false;
+        if(!p.reached && p.score >= SAFE_LIMIT){ p.reached = true; p.shield = true; justShielded = true; }
         const victims = findVictims(p, old);
-        victims.forEach(v => { v.score = 0; });
+        victims.forEach(v => { v.score = 0; v.reached = false; v.shield = false; });
 
         const top = sorted(S.players)[0];
         const won = top.score >= S.target ? top : null;
@@ -677,11 +683,11 @@
         }else if(leadAfter === id && leadAfter !== leadBefore){
           setEvent(Object.assign({ kind:'crown', title:'Pemimpin baru!', hint:`${p.name} ambil alih posisi 1.` }, common));
         }else{
-          const crossed = old <= SAFE_LIMIT && p.score > SAFE_LIMIT;
+          const crossed = justShielded;
           setEvent(Object.assign({
             kind: n < 0 ? 'minus' : n >= 50 ? 'big' : 'add',
             title: n > 0 ? pick(CHEERS) : pick(OUCH),
-            hint: `${p.name}: ${n > 0 ? '+' : ''}${n} poin` + (crossed ? ' · sudah di atas 100, rawan disalip!' : '')
+            hint: `${p.name}: ${n > 0 ? '+' : ''}${n} poin` + (crossed ? ' · tembus 100, kebal sampai input berikutnya' : '')
           }, common));
         }
       });
@@ -693,7 +699,7 @@
         if(!p || S.phase !== 'game') return false;
         snapshot();
         const diff = score - p.score, oldName = p.name;
-        p.name = name; p.score = score;
+        p.name = name; p.score = score; p.shield = false; p.reached = score >= SAFE_LIMIT;
         pushLog({ kind:'edit', pid:id, name, n:diff, total:score, note: oldName !== name ? `nama dari ${oldName}` : '' });
         setEvent({ kind:'tap', title:'Pemain diperbarui', hint:`${name}: ${score} poin` });
       });
@@ -713,7 +719,7 @@
       if(room){
         if(ask && !confirm('Mulai ulang? Semua skor kembali ke 0 (pemain tetap).')) return;
         mutate(() => {
-          S.players.forEach(p => { p.score = 0; });
+          S.players.forEach(p => { p.score = 0; p.reached = false; p.shield = false; });
           S.phase = 'game'; S.winnerId = null; S.history = []; S.log = []; S.startedAt = Date.now();
           setEvent({ kind:'tap', title:'Ronde baru!', hint:'Semua skor direset ke 0.' });
         });
@@ -790,9 +796,11 @@
         const rank = i + 1;
         const cls = rank <= 3 && p.score > 0 ? `top${rank}` : '';
         const pct = Math.max(0, Math.min(100, p.score / S.target * 100));
-        const risk = p.score > SAFE_LIMIT
-          ? `<span class="badge risk">Rawan reset</span>`
-          : `<span class="badge safe">Aman</span>`;
+        const risk = p.shield
+          ? `<span class="badge shield">Kebal</span>`
+          : p.score > SAFE_LIMIT
+            ? `<span class="badge risk">Rawan reset</span>`
+            : `<span class="badge safe">Aman</span>`;
         const dis = over ? 'disabled' : '';
         return `
         <article class="card ${cls} ${shown[p.id] === undefined ? 'new' : ''}" data-id="${esc(p.id)}">
